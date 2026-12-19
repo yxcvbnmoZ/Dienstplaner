@@ -33,16 +33,17 @@ h2{font-size:22px;margin:0 0 12px;line-height:1.15}
 <!-- ===== Reiter: Übersicht / Kalender / Optionen ===== -->
 <style>
 .tabs{position:sticky;top:0;z-index:5;background:var(--band);border-bottom:1px solid rgba(255,255,255,.18)}
-.tabs .wrap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding-block:8px}
-.tabs button{background:transparent;color:#fff;opacity:.75;font-size:15px;padding:0 6px}
+.tabs .wrap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding-block:8px}
+.tabs button{background:transparent;color:#fff;opacity:.75;font-size:14px;padding:0 4px}
 .tabs button[aria-current=page]{background:#fff;color:#0b2530;opacity:1}
 [data-v]{display:none}
-body[data-page=uebersicht] [data-v=uebersicht],body[data-page=kalender] [data-v=kalender],body[data-page=einstellungen] [data-v=einstellungen]{display:block}
+body[data-page=uebersicht] [data-v=uebersicht],body[data-page=kalender] [data-v=kalender],body[data-page=jahr] [data-v=jahr],body[data-page=einstellungen] [data-v=einstellungen]{display:block}
 </style>
 <nav class="tabs" aria-label="Bereiche">
   <div class="wrap">
     <button data-go="uebersicht" aria-current="page">Übersicht</button>
     <button data-go="kalender">Kalender</button>
+    <button data-go="jahr">Abgleich</button>
     <button data-go="einstellungen">Optionen</button>
   </div>
 </nav>
@@ -112,6 +113,44 @@ form[data-mode=absence] .times,form:not([data-mode=absence]) .absent,form:not([d
 .err{grid-column:1/-1;margin:0;padding:10px 12px;border-radius:10px;background:#fde8e5;color:#8a1f12;font-weight:700}
 </style>
 <main class="wrap">
+<!-- ===== Abgleich mit dem Arbeitgeber + Jahresübersicht ===== -->
+<style>
+.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin-top:14px}
+.cmp div{background:var(--bg);border-radius:12px;padding:12px 14px}
+.cmp span{display:block;font-size:14px;color:var(--mut)}
+.cmp b{font-size:clamp(24px,6vw,32px);line-height:1.15}
+.plus{color:#c2321f}
+.emp{width:5.2em;min-height:40px;padding:0 6px;text-align:end}
+td.mname{color:var(--pri);text-decoration:underline;cursor:pointer}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:9px 4px;text-align:end;border-top:1px solid var(--line);font-variant-numeric:tabular-nums;white-space:nowrap}
+th:first-child,td:first-child{text-align:start}
+thead th{border-top:0;font-size:13px;color:var(--mut)}
+tr.cur td{font-weight:700;background:var(--bg)}
+tfoot td{font-weight:700;border-top:2px solid var(--ink)}
+</style>
+<section class="card" data-v="jahr">
+  <div class="lhead">
+    <h2 id="yr-title">Stundenabgleich</h2>
+    <div class="nav2">
+      <button id="yprev" aria-label="Vorheriges Jahr">‹</button>
+      <button id="ynext" aria-label="Nächstes Jahr">›</button>
+    </div>
+  </div>
+  <div class="cmp">
+    <div><span>Tatsächlich gearbeitet</span><b id="yt-ist">–</b></div>
+    <div><span>Laut Arbeitgeber</span><b id="yt-emp">–</b></div>
+    <div><span>Differenz</span><b id="yt-diff">–</b></div>
+  </div>
+  <p class="meta" id="yt-note"></p>
+  <div class="scroll"><table>
+    <thead><tr><th>Monat</th><th>Tatsächlich</th><th>Arbeitgeber</th><th>Differenz</th></tr></thead>
+    <tbody id="yr-body"></tbody>
+    <tfoot id="yr-foot"></tfoot>
+  </table></div>
+  <p class="meta">Stunden aus der Zeitabrechnung direkt in die Spalte „Arbeitgeber“ eintippen, z. B. 124:30 oder 124,5. Ein Plus bei der Differenz heißt: Sie hat mehr gearbeitet, als der Arbeitgeber erfasst hat. Monatsnamen antippen, um den Monat in der Übersicht zu öffnen.</p>
+</section>
+
 <!-- ===== Kalender: Monatsraster ===== -->
 <style>
 .empty{color:var(--mut);margin:0}
@@ -166,7 +205,7 @@ li:first-child{border-top:0}
     <label>Dienstart
       <select id="f-type"></select>
     </label>
-    <label class="wkd">Variante
+    <label class="wkd"><span id="l-var">Variante</span>
       <select id="f-var"></select>
     </label>
     <label class="times">Beginn<input type="time" id="f-start" required></label>
@@ -196,7 +235,7 @@ li:first-child{border-top:0}
     <label>Nachtzeit bis (Uhr)<input type="number" id="set-nto" min="0" max="23"></label>
   </form>
   <p id="plan"><b></b></p>
-  <p class="meta">So wird gerechnet: Ist = alle eingetragenen Regel- und Bereitschaftsdienste, jeweils abzüglich Pause (BD Mo–Fr 14:00–10:30 minus 45 Min. = 19:45 h). Soll = jeder Werktag Mo–Fr (ohne hessische Feiertage und 31.12.) mit seinem Tages-Soll; Montag ergibt sich aus Beginn und Ende (nach einem Sonntagsdienst zählt der Montag wie Di–Fr), Dienstag bis Freitag teilen sich den Rest der Wochenstunden gleichmäßig.</p>
+  <p class="meta">So wird gerechnet: Ist = alle eingetragenen Regel- und Bereitschaftsdienste, jeweils abzüglich Pause (BD Mo–Fr 14:00–10:30 minus 45 Min. = 19:45 h). Soll = jeder Werktag Mo–Fr (ohne hessische Feiertage, 24.12. und 31.12.) mit seinem Tages-Soll; Montag ergibt sich aus Beginn und Ende (nach einem Sonntagsdienst zählt der Montag wie Di–Fr), Dienstag bis Freitag teilen sich den Rest der Wochenstunden gleichmäßig.</p>
 </section>
 
 <!-- ===== Sicherung: Export und Import ===== -->
@@ -288,8 +327,8 @@ function holidays(y){
   if (hCache[y]) return hCache[y];
   const e = easter(y);
   const plus = n => { const d = new Date(e); d.setDate(d.getDate()+n); return key(d); };
-  // Neujahr, Karfreitag, Ostermontag, 1. Mai, Himmelfahrt, Pfingstmontag, Fronleichnam, 3. Okt., Weihnachten, Silvester
-  return hCache[y] = new Set([`${y}-01-01`, plus(-2), plus(1), `${y}-05-01`, plus(39), plus(50), plus(60), `${y}-10-03`, `${y}-12-25`, `${y}-12-26`, `${y}-12-31`]);  // 31.12. auf Wunsch arbeitsfrei
+  // Neujahr, Karfreitag, Ostermontag, 1. Mai, Himmelfahrt, Pfingstmontag, Fronleichnam, 3. Okt., Heiligabend, Weihnachten, Silvester
+  return hCache[y] = new Set([`${y}-01-01`, plus(-2), plus(1), `${y}-05-01`, plus(39), plus(50), plus(60), `${y}-10-03`, `${y}-12-24`, `${y}-12-25`, `${y}-12-26`, `${y}-12-31`]);  // 24.12. und 31.12. auf Wunsch arbeitsfrei
 }
 const isHoliday = d => holidays(d.getFullYear()).has(key(d));
 
@@ -385,6 +424,7 @@ function render(){
 
   renderCounts(y);
   renderYear(y);
+  renderYearTable(y);
   renderBackupInfo();
 
 
@@ -456,6 +496,52 @@ function renderYear(y){
   el.className = saldo < 0 ? 'neg' : 'pos';
 }
 
+/* ---------- Abgleich mit dem Arbeitgeber ---------- */
+// Die Stunden laut Arbeitgeber werden pro Monat in settings.employer gespeichert, z. B. {'2026-12': 7470}
+const ym = (y, m) => `${y}-${pad(m+1)}`;
+const fmtS = min => fmt(min).replace(' h', '');          // ohne „h“ für die Tabelle
+const signed = min => (min > 0 ? '+' : '') + fmt(min);
+const monthIst = (y, m) => shifts.filter(s => s.date.startsWith(ym(y, m) + '-')).reduce((a, s) => a + calc(s).total, 0);
+
+// „124:30“ oder „124,5“ → Minuten; leer → null; Unsinn → NaN
+function parseHours(t){
+  t = String(t).trim();
+  if (!t) return null;
+  let x = t.match(/^(\d{1,4}):(\d{1,2})$/);
+  if (x && +x[2] < 60) return +x[1]*60 + +x[2];
+  x = t.replace(',', '.');
+  return /^\d{1,4}(\.\d+)?$/.test(x) ? Math.round(parseFloat(x) * 60) : NaN;
+}
+
+// Jahrestabelle: pro Monat tatsächlich gearbeitet, Stunden laut Arbeitgeber (Eingabefeld) und Differenz
+function renderYearTable(y){
+  if ($('yr-body').contains(document.activeElement)) return;   // nicht neu zeichnen, während getippt wird
+  let tIst = 0, tEmp = 0, tDiff = 0, months = 0, rows = '';
+  for (let m = 0; m < 12; m++){
+    const ist = monthIst(y, m), emp = settings.employer?.[ym(y, m)];
+    let diff = '–', cls = '';
+    if (emp != null){ const d = ist - emp; diff = (d > 0 ? '+' : '') + fmtS(d); cls = d > 0 ? 'plus' : ''; tEmp += emp; tDiff += d; months++; }
+    tIst += ist;
+    const name = new Date(y, m, 1).toLocaleDateString('de-DE', {month:'short'});
+    rows += `<tr class="${m === cur.getMonth() ? 'cur' : ''}"><td class="mname" data-m="${m}">${name}</td><td>${ist ? fmtS(ist) : '–'}</td>`
+          + `<td><input class="emp" data-m="${m}" type="text" inputmode="decimal" autocomplete="off" aria-label="Stunden laut Arbeitgeber ${name}" value="${emp != null ? fmtS(emp) : ''}" placeholder="–"></td>`
+          + `<td class="${cls}">${diff}</td></tr>`;
+  }
+  $('yr-title').textContent = `Stundenabgleich ${y}`;
+  $('yr-body').innerHTML = rows;
+  $('yr-foot').innerHTML = `<tr><td>Summe</td><td>${fmtS(tIst)}</td><td>${months ? fmtS(tEmp) : '–'}</td><td class="${tDiff > 0 ? 'plus' : ''}">${months ? (tDiff > 0 ? '+' : '') + fmtS(tDiff) : '–'}</td></tr>`;
+  // Kacheln: verglichen werden nur Monate, für die Arbeitgeber-Stunden eingetragen sind
+  let cmpIst = 0;
+  for (let m = 0; m < 12; m++) if (settings.employer?.[ym(y, m)] != null) cmpIst += monthIst(y, m);
+  $('yt-ist').textContent = months ? fmt(cmpIst) : fmt(tIst);
+  $('yt-emp').textContent = months ? fmt(tEmp) : '–';
+  $('yt-diff').textContent = months ? signed(tDiff) : '–';
+  $('yt-diff').className = tDiff > 0 ? 'plus' : '';
+  $('yt-note').textContent = months
+    ? `Verglichen über ${months} ${months === 1 ? 'Monat' : 'Monate'} mit Arbeitgeber-Stunden.`
+    : 'Noch keine Arbeitgeber-Stunden eingetragen – unten in der Tabelle pro Monat eintippen.';
+}
+
 // Jahres-Zähler für Urlaub und Krankheit
 function renderCounts(y){
   const inYear = shifts.filter(s => s.date.startsWith(y + '-'));
@@ -523,9 +609,12 @@ function applyPreset(){
   if (absence) $('f-to').value = '';
   else if (t.variants){
     // Wochenend-BD: Varianten-Liste passend zu Samstag/Sonntag füllen, Zeiten der gewählten Variante setzen
-    const list = t.variants[weekendKey($('f-date').value)];
+    const wk = weekendKey($('f-date').value), dayName = wk === 'sa' ? 'Samstag' : 'Sonntag/Feiertag';
+    const list = t.variants[wk];
     const v = Math.min(3, Math.max(1, Number($('f-var').value) || 1));
-    $('f-var').innerHTML = list.map((x, i) => `<option value="${i+1}">${i+1} · ${x[0]}–${x[1]}</option>`).join('');
+    // Deutlich zeigen, für welchen Tag die Zeiten gelten (sie hängen vom gewählten Datum ab)
+    $('l-var').textContent = `Variante für ${dayName} (richtet sich nach dem Datum)`;
+    $('f-var').innerHTML = list.map((x, i) => `<option value="${i+1}">${i+1} · ${wk === 'sa' ? 'Sa' : 'So'} ${x[0]}–${x[1]}</option>`).join('');
     $('f-var').value = v;
     $('f-start').value = list[v-1][0]; $('f-end').value = list[v-1][1]; $('f-pause').value = t.pause;
   }
@@ -712,6 +801,10 @@ function importBackup(text){
     const clean = {};
     ['weekly','vacation','nfrom','nto','ver'].forEach(k => { if (num(o[k])) clean[k] = o[k]; });
     ['dayStart','monStart','monEnd','otherEnd'].forEach(k => { if (isTime(o[k])) clean[k] = o[k]; });
+    if (o.employer && typeof o.employer === 'object'){
+      clean.employer = {...(settings.employer || {})};
+      for (const [k, v] of Object.entries(o.employer)) if (/^\d{4}-\d{2}$/.test(k) && num(v) && v >= 0 && v < 100000) clean.employer[k] = v;
+    }
     settings = {...settings, ...migrate(clean)};
     putSettings();
   }
@@ -726,6 +819,27 @@ $('bk-in').addEventListener('change', async () => {
 });
 $('bk-paste').addEventListener('click', () => { if ($('bk-text').value.trim()) importBackup($('bk-text').value); });
 
+// Stunden laut Arbeitgeber in der Jahrestabelle speichern
+$('yr-body').addEventListener('change', e => {
+  const inp = e.target.closest('.emp'); if (!inp) return;
+  const v = parseHours(inp.value), k = ym(cur.getFullYear(), Number(inp.dataset.m));
+  if (Number.isNaN(v)) { toast('Bitte als 124:30 oder 124,5 eingeben'); return; }
+  const employer = {...(settings.employer || {})};
+  if (v == null) delete employer[k]; else employer[k] = v;
+  settings.employer = employer;
+  inp.blur();
+  putSettings();
+});
+// Monatsnamen antippen: diesen Monat in der Übersicht öffnen
+$('yr-body').addEventListener('click', e => {
+  const td = e.target.closest('.mname'); if (!td) return;
+  cur = new Date(cur.getFullYear(), Number(td.dataset.m), 1);
+  go('uebersicht'); render();
+});
+// Jahr wechseln
+$('yprev').addEventListener('click', () => { cur = new Date(cur.getFullYear() - 1, cur.getMonth(), 1); render(); });
+$('ynext').addEventListener('click', () => { cur = new Date(cur.getFullYear() + 1, cur.getMonth(), 1); render(); });
+
 /* ---------- Hinweis-Leiste mit „Rückgängig“ ---------- */
 let undoFn = null, toastTimer;
 function toast(text, undo){
@@ -737,7 +851,7 @@ function toast(text, undo){
 }
 
 /* ---------- Reiter wechseln ---------- */
-const PAGES = ['uebersicht', 'kalender', 'einstellungen'];
+const PAGES = ['uebersicht', 'kalender', 'jahr', 'einstellungen'];
 function go(p, keepHash){
   if (p === 'eintragen' || p === 'eintraege') p = 'kalender';   // alte Links
   if (!PAGES.includes(p)) p = 'uebersicht';
