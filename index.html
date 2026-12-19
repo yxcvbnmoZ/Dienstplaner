@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dienstzeiten-Tracker</title>
+<meta name="claude:search" content="Ein Arbeitszeit- und Schicht-Tracker für Klinikdienste. Man trägt Regel- und Bereitschaftsdienste, Urlaub und Krankheit in einen Monatskalender ein und sieht pro Monat Ist- und Sollstunden, Überstunden, Nachtstunden sowie Wochenend- und Feiertagsstunden. Klares Klinik-Blau mit Korallen-Akzent, fürs Handy gemacht. Ähnlich einer Stempeluhr oder einem Dienstplan-Rechner.">
+<meta name="theme-color" content="#0b5c7a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Dienstzeiten">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* Farben: hell / dunkel. light-dark() wählt automatisch passend zum Modus. */
+:root{color-scheme:light dark;--bg:light-dark(#eef4f7,#08161d);--card:light-dark(#fff,#0f2530);--ink:light-dark(#0b2530,#e6f1f5);--mut:light-dark(#4d6772,#93aeb8);--pri:light-dark(#0b5c7a,#5cc3e6);--band:light-dark(#0b5c7a,#062b38);--acc:#ff6b57;--line:light-dark(#d3e1e7,#1f3d48)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1000px;margin:0 auto;padding:0 16px}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;border-radius:10px;border:0;cursor:pointer;padding:0 16px;font-weight:700}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+h2{font-size:22px;margin:0 0 12px;line-height:1.15}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-page="uebersicht">
+
+<!-- ===== Reiter: Übersicht / Kalender / Optionen ===== -->
+<style>
+.tabs{position:sticky;top:0;z-index:5;background:var(--band);border-bottom:1px solid rgba(255,255,255,.18)}
+.tabs .wrap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding-block:8px}
+.tabs button{background:transparent;color:#fff;opacity:.75;font-size:15px;padding:0 6px}
+.tabs button[aria-current=page]{background:#fff;color:#0b2530;opacity:1}
+[data-v]{display:none}
+body[data-page=uebersicht] [data-v=uebersicht],body[data-page=kalender] [data-v=kalender],body[data-page=einstellungen] [data-v=einstellungen]{display:block}
+</style>
+<nav class="tabs" aria-label="Bereiche">
+  <div class="wrap">
+    <button data-go="uebersicht" aria-current="page">Übersicht</button>
+    <button data-go="kalender">Kalender</button>
+    <button data-go="einstellungen">Optionen</button>
+  </div>
+</nav>
+
+<!-- ===== Kopfbereich: Monat + Kennzahlen ===== -->
+<style>
+header{background:var(--band);color:#fff;padding:20px 0 28px}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+h1{font-size:clamp(32px,7vw,48px);line-height:1.05;margin:0}
+.nav{display:flex;align-items:center;gap:6px}
+.nav button{background:rgba(255,255,255,.14);color:#fff;width:44px;padding:0;font-size:22px}
+#month{font-size:20px;font-weight:700;min-width:9.5em;text-align:center}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin-top:20px}
+.stat{background:rgba(255,255,255,.1);border-radius:14px;padding:12px 14px}
+.stat b{display:block;font-size:clamp(26px,6vw,36px);line-height:1.1}
+.stat span{font-size:14px;opacity:.85}
+.stat.big{background:#fff;color:#0b2530}
+.sub{margin:22px 0 0;padding-top:16px;border-top:1px solid rgba(255,255,255,.3);font-size:15px;font-weight:700;opacity:.9}
+.stats.days{margin-top:10px}
+.days .stat{background:rgba(0,0,0,.22)}
+.stat.big b.neg{color:#c2321f}.stat.big b.pos{color:#0b5c7a}
+#status{font-size:13px;opacity:.8;margin-top:12px}
+</style>
+<header data-v="uebersicht">
+  <div class="wrap">
+    <div class="top">
+      <h1>Dienstzeiten</h1>
+      <div class="nav">
+        <button id="prev" aria-label="Vorheriger Monat">‹</button>
+        <div id="month"></div>
+        <button id="next" aria-label="Nächster Monat">›</button>
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat big"><span>Saldo im Monat</span><b id="s-saldo">–</b></div>
+      <div class="stat big"><span id="y-label">Stundenkonto im Jahr</span><b id="y-saldo">–</b></div>
+      <div class="stat"><span>Bereitschaftsdienste</span><b id="s-duty">–</b></div>
+      <div class="stat"><span>Ist-Stunden</span><b id="s-ist">–</b></div>
+      <div class="stat"><span>Soll-Stunden</span><b id="s-soll">–</b></div>
+      <div class="stat"><span>davon nachts</span><b id="s-night">–</b></div>
+      <div class="stat"><span>Wochenende / Feiertag</span><b id="s-we">–</b></div>
+    </div>
+    <h3 class="sub" id="c-head">Urlaub und Krankheit</h3>
+    <div class="stats days">
+      <div class="stat"><span id="c-vac-l">Urlaub genommen</span><b id="c-vac">–</b></div>
+      <div class="stat"><span id="c-left-l">Urlaub übrig</span><b id="c-left">–</b></div>
+      <div class="stat"><span id="c-sick-l">Krankheitstage</span><b id="c-sick">–</b></div>
+    </div>
+    <div id="status">Lädt …</div>
+  </div>
+</header>
+
+<!-- ===== Eingabe-Formular ===== -->
+<style>
+main{padding:20px 16px 40px}
+main>section{margin-bottom:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:12px}
+label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+input,select{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);width:100%}
+.wide{grid-column:1/-1}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.primary{background:var(--acc);color:#fff}
+.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+#preview{font-size:15px;color:var(--mut)}
+form[data-mode=absence] .times,form:not([data-mode=absence]) .absent,form:not([data-mode=weekend]) .wkd{display:none}
+.err{grid-column:1/-1;margin:0;padding:10px 12px;border-radius:10px;background:#fde8e5;color:#8a1f12;font-weight:700}
+</style>
+<main class="wrap">
+<!-- ===== Kalender: Monatsraster ===== -->
+<style>
+.empty{color:var(--mut);margin:0}
+.lhead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}.lhead h2{margin:0}
+.nav2{display:flex;gap:6px}.nav2 button{width:44px;padding:0;font-size:22px;background:var(--bg);color:var(--ink)}
+.calcard{padding:14px 10px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 4px 12px;font-size:14px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:12px;height:12px;border-radius:4px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.wd{font-size:12px;color:var(--mut);text-align:center}
+.day{min-height:64px;padding:4px 3px;border-radius:10px;background:var(--bg);border:2px solid transparent;display:flex;flex-direction:column;gap:3px;text-align:start;font-weight:400;color:var(--ink)}
+.day .n{font-size:13px;font-weight:700;padding-inline-start:2px}
+.day.we,.day.hol{background:light-dark(#e3ebef,#0c1f28)}
+.day.we .n,.day.hol .n{color:var(--acc)}
+.day.today{border-color:var(--pri)}
+.day.sel{border-color:var(--acc);background:var(--card)}
+.day .e{display:block;border-radius:5px;color:#fff;font-size:11px;font-weight:700;padding:2px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(min-width:700px){.day{min-height:84px;padding:6px}.day .e{font-size:13px}}
+</style>
+<section class="card calcard" data-v="kalender">
+  <div class="lhead">
+    <h2 id="l-title">Kalender</h2>
+    <div class="nav2">
+      <button id="prev2" aria-label="Vorheriger Monat">‹</button>
+      <button id="next2" aria-label="Nächster Monat">›</button>
+    </div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <div class="cal" id="cal"></div>
+</section>
+
+<!-- ===== Gewählter Tag: Einträge und Formular ===== -->
+<style>
+ul{list-style:none;margin:0 0 8px;padding:0}
+li{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+li:first-child{border-top:0}
+.chip{display:inline-block;padding:1px 8px;border-radius:999px;color:#fff;font-size:13px;font-weight:700;margin-inline-end:6px}
+.meta{font-size:14px;color:var(--mut)}
+.acts{display:flex;gap:4px}
+.acts button{background:transparent;color:var(--pri);padding:0 10px;font-size:14px}
+.ftitle{font-size:17px;margin:16px 0 10px;padding-top:14px;border-top:1px solid var(--line)}
+</style>
+<section class="card" data-v="kalender" id="daycard">
+  <h2 id="day-title">Tag</h2>
+  <ul id="daylist"></ul>
+  <h3 class="ftitle" id="form-title">Neuer Eintrag</h3>
+  <form id="form">
+    <label><span id="l-date">Datum</span><input type="date" id="f-date" required></label>
+    <label class="absent">bis (optional, für mehrere Tage)<input type="date" id="f-to"></label>
+    <label>Dienstart
+      <select id="f-type"></select>
+    </label>
+    <label class="wkd">Variante
+      <select id="f-var"></select>
+    </label>
+    <label class="times">Beginn<input type="time" id="f-start" required></label>
+    <label class="times">Ende<input type="time" id="f-end" required></label>
+    <label class="times">Pause (Minuten)<input type="number" id="f-pause" min="0" step="5" inputmode="numeric"></label>
+    <label class="wide">Notiz (optional)<input type="text" id="f-note" maxlength="120" placeholder="z. B. Station 4B, eingesprungen"></label>
+    <p class="err" id="err" role="alert" hidden></p>
+    <div class="row wide">
+      <button class="primary" type="submit" id="save">Dienst speichern</button>
+      <button class="ghost" type="button" id="cancel" hidden>Abbrechen</button>
+      <span id="preview"></span>
+    </div>
+  </form>
+</section>
+
+<!-- ===== Einstellungen ===== -->
+<section class="card" data-v="einstellungen">
+  <h2>Einstellungen</h2>
+  <form id="settings" onsubmit="return false">
+    <label>Wochenstunden laut Vertrag<input type="number" id="set-weekly" min="1" max="60" step="0.1" inputmode="decimal"></label>
+    <label>Urlaubstage pro Jahr<input type="number" id="set-vac" min="0" max="60" step="0.5" inputmode="decimal"></label>
+    <label>Montag Beginn<input type="time" id="set-monstart"></label>
+    <label>Montag Ende<input type="time" id="set-monend"></label>
+    <label>Dienstag bis Freitag Beginn<input type="time" id="set-start"></label>
+    <label>Dienstag bis Freitag Ende<input type="time" id="set-otherend"></label>
+    <label>Nachtzeit ab (Uhr)<input type="number" id="set-nfrom" min="0" max="23"></label>
+    <label>Nachtzeit bis (Uhr)<input type="number" id="set-nto" min="0" max="23"></label>
+  </form>
+  <p id="plan"><b></b></p>
+  <p class="meta">So wird gerechnet: Ist = alle eingetragenen Regel- und Bereitschaftsdienste, jeweils abzüglich Pause (BD Mo–Fr 14:00–10:30 minus 45 Min. = 19:45 h). Soll = jeder Werktag Mo–Fr (ohne hessische Feiertage) mit seinem Tages-Soll; Montag ergibt sich aus Beginn und Ende, Dienstag bis Freitag teilen sich den Rest der Wochenstunden gleichmäßig.</p>
+</section>
+
+<!-- ===== Sicherung: Export und Import ===== -->
+<style>
+.filebtn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:10px;font-weight:700;color:var(--ink);font-size:16px;cursor:pointer}
+textarea{width:100%;min-height:80px;margin:10px 0;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);font:14px/1.4 ui-monospace,monospace;color:inherit}
+</style>
+<section class="card" data-v="einstellungen">
+  <h2>Sicherung</h2>
+  <p class="meta" id="bk-info"></p>
+  <div class="row">
+    <button class="primary" id="bk-file" type="button">Sicherung speichern</button>
+    <button class="ghost" id="bk-copy" type="button">Als Text kopieren</button>
+  </div>
+  <h3 class="ftitle">Sicherung einspielen</h3>
+  <p class="meta">Bestehende Einträge bleiben erhalten. Doppelte oder überschneidende Einträge werden übersprungen.</p>
+  <label class="filebtn">Sicherungsdatei auswählen<input type="file" id="bk-in" accept=".json,application/json,text/plain" hidden></label>
+  <textarea id="bk-text" placeholder="… oder kopierten Sicherungs-Text hier einfügen"></textarea>
+  <button class="ghost" id="bk-paste" type="button">Text einspielen</button>
+</section>
+</main>
+
+<!-- ===== Hinweis-Leiste oben unter den Reitern (z. B. „Gelöscht – Rückgängig“) ===== -->
+<style>
+#toast{position:fixed;z-index:10;left:50%;top:calc(env(safe-area-inset-top,0px) + 70px);transform:translateX(-50%);width:max-content;background:#0b2530;color:#fff;border-radius:12px;padding:6px 6px 6px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.25);max-width:calc(100% - 32px)}
+#toast button{background:var(--acc);color:#fff}
+#toast[hidden],#toast button[hidden]{display:none}   /* sonst bleibt die Leiste immer sichtbar */
+</style>
+<div id="toast" hidden><span id="toast-text"></span><button id="toast-btn">Rückgängig</button></div>
+
+<script>
+{
+/* ---------- Grunddaten ---------- */
+// Jede Dienstart hat eine Farbe und typische Zeiten (Beginn, Ende, Pause).
+// kind sagt, wie gerechnet wird:
+//   'work' = normaler Arbeitstag, zählt als Arbeitszeit
+//   'duty' = Bereitschaftsdienst (BD), zählt als Arbeitszeit
+//   'absence' = Urlaub/Krank: ganzer Tag, wird mit dem Tages-Soll gutgeschrieben
+const TYPES = {
+  'Regeldienst': {c:'#e09a12', short:'Regel',  start:'08:12', end:'15:00', pause:30, kind:'work'},
+  'BD Mo–Fr':    {c:'#0b5c7a', short:'BD',     start:'14:00', end:'10:30', pause:45, kind:'duty'},
+  // Wochenend-Bereitschaft: eine Dienstart mit 3 Varianten, Zeiten je nach Samstag oder Sonntag
+  'BD Wochenende': {c:'#7b4fc9', short:'BD WE', pause:45, kind:'duty', variants:{
+    sa: [['10:00','19:00'], ['18:30','09:45'], ['10:00','09:45']],
+    so: [['09:15','19:00'], ['18:30','09:00'], ['09:15','09:00']]
+  }},
+  'Urlaub':      {c:'#2a9d8f', short:'Urlaub', kind:'absence'},
+  'Krank':       {c:'#c2321f', short:'Krank',  kind:'absence'}
+};
+// Ältere Einträge aus der ersten Version weiter richtig zuordnen
+// Neue Dienstarten einfach oben in TYPES ergänzen.
+const OLD = {'Tagdienst':'Regeldienst','Dienst':'BD Mo–Fr','Bereitschaftsdienst':'BD Mo–Fr','Bereitschaftsdienst werktags':'BD Mo–Fr',
+             'Mehrarbeit':'Regeldienst','Frühdienst':'Regeldienst','Spätdienst':'Regeldienst','Nachtdienst':'Regeldienst','Sonstiges':'Regeldienst'};
+const typeOf = s => TYPES[s.type] ? s.type : (OLD[s.type] || 'Regeldienst');
+
+let shifts = [];                                   // alle Einträge
+let settings = {ver:2, weekly:31.2, vacation:30, dayStart:'08:12', monStart:'08:12', monEnd:'14:00', otherEnd:'15:03', nfrom:21, nto:6};  // Einstellungen
+// Ältere gespeicherte Einstellungen (ohne ver:2) bekommen die neuen Standardzeiten
+const migrate = o => (o.ver || 1) < 2 ? {...o, ver:2, dayStart:'08:12', monStart:'08:12', monEnd:'14:00', otherEnd:'15:03'} : o;
+let cur = new Date(); cur = new Date(cur.getFullYear(), cur.getMonth(), 1); // angezeigter Monat
+let editingId = null;
+let selected = null;                               // im Kalender gewählter Tag (z. B. '2026-12-09')                              // gerade bearbeiteter Dienst
+let db = null, base = null, cloud = false;         // Speicher im Claude-Konto
+const LS = 'dienstzeiten-v1';                      // Speicher im Browser (Ersatz)
+
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, '0');
+const key = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// Minuten als „7:30 h“ anzeigen, negativ mit Minus
+function fmt(min){
+  const sign = min < 0 ? '−' : '';
+  min = Math.abs(Math.round(min));
+  return `${sign}${Math.floor(min/60)}:${pad(min%60)} h`;
+}
+
+/* ---------- Feiertage in Hessen ---------- */
+// Ostersonntag nach der Gauß'schen Formel; viele Feiertage hängen davon ab.
+function easter(y){
+  const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),
+        g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,
+        l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),
+        mon=Math.floor((h+l-7*m+114)/31),day=((h+l-7*m+114)%31)+1;
+  return new Date(y, mon-1, day);
+}
+const hCache = {};
+function holidays(y){
+  if (hCache[y]) return hCache[y];
+  const e = easter(y);
+  const plus = n => { const d = new Date(e); d.setDate(d.getDate()+n); return key(d); };
+  // Neujahr, Karfreitag, Ostermontag, 1. Mai, Himmelfahrt, Pfingstmontag, Fronleichnam, 3. Okt., Weihnachten
+  return hCache[y] = new Set([`${y}-01-01`, plus(-2), plus(1), `${y}-05-01`, plus(39), plus(50), plus(60), `${y}-10-03`, `${y}-12-25`, `${y}-12-26`]);
+}
+const isHoliday = d => holidays(d.getFullYear()).has(key(d));
+
+/* ---------- Berechnung eines Dienstes ---------- */
+// Gibt Minuten zurück: gesamt (ohne Pause), nachts, am Wochenende/Feiertag.
+function calc(s){
+  const [y,mo,d] = s.date.split('-').map(Number);
+  // Urlaub/Krank: so viel gutschreiben, wie an diesem Tag Soll wäre
+  if (TYPES[typeOf(s)].kind === 'absence') return {total: daySoll(new Date(y, mo-1, d)), night:0, we:0};
+  const [h1,m1] = s.start.split(':').map(Number);
+  const [h2,m2] = s.end.split(':').map(Number);
+  const a = new Date(y, mo-1, d, h1, m1);
+  const b = new Date(y, mo-1, d, h2, m2);
+  if (b <= a) b.setDate(b.getDate()+1);           // Dienst geht über Mitternacht
+  let night = 0, we = 0;
+  // Minute für Minute durchgehen – einfach und genau genug
+  for (let t = a.getTime(); t < b.getTime(); t += 60000){
+    const x = new Date(t), h = x.getHours();
+    const isNight = settings.nfrom > settings.nto ? (h >= settings.nfrom || h < settings.nto) : (h >= settings.nfrom && h < settings.nto);
+    if (isNight) night++;
+    if (x.getDay() === 0 || x.getDay() === 6 || isHoliday(x)) we++;
+  }
+  const total = Math.max(0, (b - a)/60000 - (Number(s.pause) || 0));
+  return {total, night, we};
+}
+
+// Uhrzeit „08:12“ ↔ Minuten seit Mitternacht
+const toMin = t => { const [h,m] = String(t).split(':').map(Number); return h*60 + m; };
+const toTime = n => { n = Math.round(n); return pad(Math.floor(n/60) % 24) + ':' + pad(n % 60); };
+
+// Wochenplan: Montag kurz (Beginn bis Montag-Ende, ohne Pause),
+// Di–Fr gleich lang, sodass die Woche genau die Wochenstunden ergibt (+30 Min. Pause).
+function dayPlan(){
+  const mon = Math.max(0, toMin(settings.monEnd) - toMin(settings.monStart));
+  const other = Math.max(0, (settings.weekly*60 - mon) / 4);
+  return {mon, other, otherEnd: toTime(toMin(settings.dayStart) + other + 30)};
+}
+
+// Tages-Soll eines einzelnen Tages (Wochenende und Feiertag = 0)
+function daySoll(d){
+  const wd = d.getDay(), p = dayPlan();
+  if (wd === 0 || wd === 6 || isHoliday(d)) return 0;
+  return wd === 1 ? p.mon : p.other;
+}
+
+// Soll-Stunden eines Monats: jeder Werktag (ohne Feiertage) mit seinem Tages-Soll
+function sollMinutes(y, m){
+  const p = dayPlan();
+  let sum = 0;
+  for (let d = new Date(y, m, 1); d.getMonth() === m; d.setDate(d.getDate()+1)){
+    const wd = d.getDay();
+    if (wd > 0 && wd < 6 && !isHoliday(d)) sum += (wd === 1 ? p.mon : p.other);
+  }
+  return sum;
+}
+
+/* ---------- Anzeige ---------- */
+function render(){
+  const y = cur.getFullYear(), m = cur.getMonth();
+  $('month').textContent = cur.toLocaleDateString('de-DE', {month:'long', year:'numeric'});
+  $('l-title').textContent = $('month').textContent;
+  const prefix = `${y}-${pad(m+1)}`;
+  const list = shifts.filter(s => s.date.startsWith(prefix))
+                     .sort((p,q) => (p.date+p.start).localeCompare(q.date+q.start));
+
+  // dutyMin = Arbeitszeit in Diensten, work = normale Tage, duties = Anzahl Dienste
+  let dutyMin = 0, work = 0, duties = 0, night = 0, we = 0; const count = {};
+  list.forEach(s => {
+    const r = calc(s), tk = typeOf(s), t = TYPES[tk];
+    if (t.kind === 'duty') { dutyMin += r.total; duties++; } else work += r.total; // Urlaub/Krank zählen wie Arbeit
+    night += r.night; we += r.we;
+    count[tk] = (count[tk] || 0) + 1;
+  });
+  renderCalendar(y, m, list, count);
+  renderDay();
+
+  // Rechnung: Ist = alles Eingetragene, Saldo = Ist − Soll
+  const soll = sollMinutes(y, m);
+  const ist = work + dutyMin;
+  const saldo = ist - soll;
+  $('s-ist').textContent = fmt(ist);
+  $('s-soll').textContent = fmt(soll);
+  $('s-duty').textContent = duties ? `${duties} × · ${fmt(dutyMin)}` : '0';
+  $('s-night').textContent = fmt(night);
+  $('s-we').textContent = fmt(we);
+  const sEl = $('s-saldo');
+  sEl.textContent = (saldo > 0 ? '+' : '') + fmt(saldo);
+  sEl.className = saldo < 0 ? 'neg' : 'pos';
+
+  renderCounts(y);
+  renderYear(y);
+  renderBackupInfo();
+
+
+  $('set-weekly').value = settings.weekly;
+  $('set-vac').value = settings.vacation;
+  $('set-start').value = settings.dayStart;
+  $('set-monstart').value = settings.monStart;
+  $('set-monend').value = settings.monEnd;
+  $('set-otherend').value = settings.otherEnd;
+  const p = dayPlan();
+  $('plan').textContent = `Tages-Soll laut Vertrag: Montag ${fmt(p.mon)}, Dienstag bis Freitag je ${fmt(p.other)}. Standardzeiten beim Eintragen: Montag ${settings.monStart}–${settings.monEnd}, Dienstag bis Freitag ${settings.dayStart}–${settings.otherEnd} mit 30 Min. Pause.`;
+  $('set-nfrom').value = settings.nfrom;
+  $('set-nto').value = settings.nto;
+  updatePreview();
+}
+
+// Monatsraster: eine Kachel pro Tag, farbige Markierung pro Eintrag
+function renderCalendar(y, m, list, count){
+  $('legend').innerHTML = Object.keys(TYPES).map(k =>
+    `<span><i style="background:${TYPES[k].c}"></i>${k} <b>${count[k] || 0}</b></span>`).join('');
+  const byDate = {};
+  list.forEach(s => (byDate[s.date] = byDate[s.date] || []).push(s));
+  const offset = (new Date(y, m, 1).getDay() + 6) % 7;    // Montag = erste Spalte
+  const days = new Date(y, m+1, 0).getDate(), today = key(new Date());
+  let html = ['Mo','Di','Mi','Do','Fr','Sa','So'].map(w => `<div class="wd">${w}</div>`).join('');
+  html += '<div></div>'.repeat(offset);
+  for (let n = 1; n <= days; n++){
+    const d = new Date(y, m, n), k = key(d), wd = d.getDay();
+    const cls = ['day', wd === 0 || wd === 6 ? 'we' : '', isHoliday(d) ? 'hol' : '', k === today ? 'today' : '', k === selected ? 'sel' : ''].join(' ');
+    const marks = (byDate[k] || []).map(s => { const t = TYPES[typeOf(s)]; return `<span class="e" style="background:${t.c}">${t.short}${s.variant ? ' ' + s.variant : ''}</span>`; }).join('');
+    html += `<button class="${cls}" data-day="${k}" aria-label="${dayLabel(k)}"><span class="n">${n}</span>${marks}</button>`;
+  }
+  $('cal').innerHTML = html;
+}
+
+// Unter dem Kalender: alle Einträge des gewählten Tages
+function renderDay(){
+  const d = new Date(selected + 'T12:00');
+  $('day-title').textContent = d.toLocaleDateString('de-DE', {weekday:'long', day:'numeric', month:'long'}) + (isHoliday(d) ? ' · Feiertag' : '');
+  const items = shifts.filter(s => s.date === selected).sort((p,q) => p.start.localeCompare(q.start));
+  $('daylist').innerHTML = items.map(s => {
+    const r = calc(s), tk = typeOf(s), t = TYPES[tk];
+    const extra = [r.night ? 'nachts ' + fmt(r.night) : '', r.we ? 'WE/Feiertag ' + fmt(r.we) : '', s.note ? esc(s.note) : ''].filter(Boolean).join(' · ');
+    return `<li><div><span class="chip" style="background:${t.c}">${tk}${s.variant ? ' · Variante ' + Number(s.variant) : ''}</span>${t.kind === 'absence' ? 'ganztägig' : esc(s.start) + '–' + esc(s.end)} · <b>${fmt(r.total)}</b>
+      ${extra ? `<div class="meta">${extra}</div>` : ''}</div>
+      <div class="acts"><button data-edit="${esc(s.id)}">Ändern</button><button data-del="${esc(s.id)}">Löschen</button></div></li>`;
+  }).join('') || '<p class="empty">An diesem Tag ist noch nichts eingetragen.</p>';
+}
+
+// Stundenkonto fürs Jahr: alle Einträge bis heute minus Soll bis heute
+// (bei vergangenen Jahren bis 31.12.). Spätere, schon geplante Einträge zählen noch nicht.
+function renderYear(y){
+  const now = new Date(), el = $('y-saldo');
+  if (y > now.getFullYear()){ $('y-label').textContent = `Stundenkonto ${y}`; el.textContent = '–'; el.className = ''; return; }
+  const end = y < now.getFullYear() ? `${y}-12-31` : key(now);
+  // Gezählt wird erst ab dem ersten Eintrag des Jahres – sonst wären alle Monate
+  // vor Beginn der Nutzung Minusstunden.
+  const inYear = shifts.filter(s => s.date.startsWith(y + '-') && s.date <= end);
+  if (!inYear.length){ $('y-label').textContent = `Stundenkonto ${y}`; el.textContent = '–'; el.className = ''; return; }
+  const start = inYear.reduce((m, s) => s.date < m ? s.date : m, end);
+  let ist = 0, soll = 0;
+  inYear.forEach(s => ist += calc(s).total);
+  for (let d = new Date(start + 'T12:00'); key(d) <= end; d.setDate(d.getDate()+1)) soll += daySoll(d);
+  const saldo = ist - soll;
+  const sd = new Date(start + 'T12:00');
+  $('y-label').textContent = `Stundenkonto seit ${pad(sd.getDate())}.${pad(sd.getMonth()+1)}.${y < now.getFullYear() ? ' bis 31.12.' : ''}`;
+  el.textContent = (saldo > 0 ? '+' : '') + fmt(saldo);
+  el.className = saldo < 0 ? 'neg' : 'pos';
+}
+
+// Jahres-Zähler für Urlaub und Krankheit
+function renderCounts(y){
+  const inYear = shifts.filter(s => s.date.startsWith(y + '-'));
+  const vac = inYear.filter(s => typeOf(s) === 'Urlaub').length;
+  const sick = inYear.filter(s => typeOf(s) === 'Krank').length;
+  $('c-head').textContent = `Urlaub und Krankheit ${y}`;
+  $('c-vac').textContent = vac;
+  $('c-left').textContent = settings.vacation - vac;
+  $('c-sick').textContent = sick;
+}
+
+// Zeigt schon beim Tippen, wie lang der Dienst wird
+function updatePreview(){
+  const s = readForm();
+  $('preview').textContent = (s.date && s.start && s.end) ? 'Dauer: ' + fmt(calc(s).total) : '';
+}
+
+/* ---------- Speichern ---------- */
+function saveLocal(){
+  try { localStorage.setItem(LS, JSON.stringify({shifts, settings})); } catch(e) {}
+}
+function loadLocal(){
+  try {
+    const j = JSON.parse(localStorage.getItem(LS) || 'null');
+    if (j) { shifts = j.shifts || []; settings = {...settings, ...migrate(j.settings || {})}; }
+  } catch(e) {}
+}
+function putShift(s){
+  shifts = shifts.filter(x => x.id !== s.id).concat(s);
+  if (cloud) db.doc(`${base}/lists/shifts/${s.id}`).set(s).catch(() => setStatus('Speichern fehlgeschlagen – bitte erneut versuchen'));
+  else saveLocal();
+  render();
+}
+// Mehrere Einträge auf einmal speichern (z. B. Urlaub von–bis)
+function putMany(list){
+  shifts = shifts.filter(x => !list.some(n => n.id === x.id)).concat(list);
+  if (cloud) list.forEach(n => db.doc(`${base}/lists/shifts/${n.id}`).set(n).catch(() => setStatus('Speichern fehlgeschlagen – bitte erneut versuchen')));
+  else saveLocal();
+  render();
+}
+function removeShift(id){
+  shifts = shifts.filter(x => x.id !== id);
+  if (cloud) db.doc(`${base}/lists/shifts/${id}`).delete().catch(() => setStatus('Löschen fehlgeschlagen'));
+  else saveLocal();
+  render();
+}
+function putSettings(){
+  if (cloud) db.doc(`${base}/lists/settings/main`).set(settings).catch(() => {});
+  else saveLocal();
+  render();
+}
+const setStatus = t => $('status').textContent = t;
+
+/* ---------- Formular ---------- */
+const typeSel = $('f-type');
+typeSel.innerHTML = Object.keys(TYPES).map(k => `<option>${k}</option>`).join('');
+
+function applyPreset(){
+  const t = TYPES[typeSel.value] || TYPES['Regeldienst'];
+  // Urlaub/Krank brauchen keine Uhrzeiten, dafür optional ein Bis-Datum
+  const absence = t.kind === 'absence';
+  $('form').dataset.mode = absence ? 'absence' : t.variants ? 'weekend' : '';
+  $('f-start').required = $('f-end').required = !absence;
+  $('l-date').textContent = absence ? 'von' : 'Datum';
+  if (absence) $('f-to').value = '';
+  else if (t.variants){
+    // Wochenend-BD: Varianten-Liste passend zu Samstag/Sonntag füllen, Zeiten der gewählten Variante setzen
+    const list = t.variants[weekendKey($('f-date').value)];
+    const v = Math.min(3, Math.max(1, Number($('f-var').value) || 1));
+    $('f-var').innerHTML = list.map((x, i) => `<option value="${i+1}">${i+1} · ${x[0]}–${x[1]}</option>`).join('');
+    $('f-var').value = v;
+    $('f-start').value = list[v-1][0]; $('f-end').value = list[v-1][1]; $('f-pause').value = t.pause;
+  }
+  else if (t.kind === 'work'){
+    // Regeldienst hängt vom Wochentag ab: Montag kurz, sonst lang
+    const d = $('f-date').value ? new Date($('f-date').value + 'T12:00') : new Date();
+    const mon = d.getDay() === 1;
+    $('f-start').value = mon ? settings.monStart : settings.dayStart;
+    $('f-end').value = mon ? settings.monEnd : settings.otherEnd;
+    $('f-pause').value = mon ? 0 : 30;
+  } else {
+    $('f-start').value = t.start; $('f-end').value = t.end; $('f-pause').value = t.pause;
+  }
+  updatePreview();
+}
+// Samstag → 'sa', Sonntag und Feiertage → 'so'
+function weekendKey(k){
+  const d = k ? new Date(k + 'T12:00') : new Date();
+  return d.getDay() === 6 && !isHoliday(d) ? 'sa' : 'so';
+}
+function readForm(){
+  const absence = TYPES[typeSel.value]?.kind === 'absence';
+  const extra = TYPES[typeSel.value]?.variants ? {variant: Number($('f-var').value) || 1} : {};
+  return {...extra, date:$('f-date').value, type:typeSel.value,
+          start: absence ? '' : $('f-start').value, end: absence ? '' : $('f-end').value,
+          pause: absence ? 0 : Number($('f-pause').value) || 0, note:$('f-note').value.trim()};
+}
+function resetForm(){
+  editingId = null;
+  $('form-title').textContent = 'Neuer Eintrag';
+  $('save').textContent = 'Speichern';
+  $('cancel').hidden = true;
+  $('f-note').value = '';
+  $('f-date').value = selected || key(new Date());
+  applyPreset();
+}
+
+typeSel.addEventListener('change', applyPreset);
+// Neues Datum: beim Regeldienst die passenden Zeiten für den Wochentag setzen
+$('f-date').addEventListener('change', () => { const t = TYPES[typeSel.value]; if (!editingId && (t?.kind === 'work' || t?.variants)) applyPreset(); });
+$('f-var').addEventListener('change', applyPreset);
+$('form').addEventListener('input', updatePreview);
+$('form').addEventListener('submit', e => {
+  e.preventDefault();
+  const s = readForm();
+  const newId = () => 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const to = $('f-to').value;
+  showError('');
+  let msg;
+  // Wochenend-BD nur an Samstag, Sonntag oder Feiertag
+  if (TYPES[s.type].variants){
+    const d = new Date(s.date + 'T12:00');
+    if (d.getDay() !== 0 && d.getDay() !== 6 && !isHoliday(d)) return showError('„BD Wochenende“ geht nur an Samstagen, Sonntagen oder Feiertagen. Unter der Woche bitte „BD Mo–Fr“ wählen.');
+  }
+  if (TYPES[s.type].kind === 'absence' && to && to > s.date && !editingId){
+    // Zeitraum: für jeden Arbeitstag (Mo–Fr, kein Feiertag) einen eigenen Eintrag anlegen,
+    // Tage, an denen schon etwas eingetragen ist, werden übersprungen
+    const add = []; let skipped = 0;
+    for (let d = new Date(s.date + 'T12:00'); key(d) <= to; d.setDate(d.getDate()+1)){
+      if (daySoll(d) === 0) continue;
+      const n = {...s, date:key(d), id:newId() + add.length};
+      if (findConflict(n)) { skipped++; continue; }
+      add.push(n);
+    }
+    if (!add.length) return showError('An keinem dieser Tage ist noch etwas frei – überall ist schon ein Eintrag.');
+    putMany(add);
+    msg = `${add.length} ${add.length === 1 ? 'Tag' : 'Tage'} ${s.type} gespeichert` + (skipped ? `, ${skipped} übersprungen (schon belegt)` : '');
+    toast(msg, () => add.forEach(n => removeShift(n.id)));
+  } else {
+    s.id = editingId || newId();
+    const c = findConflict(s, editingId);
+    if (c) return showError(conflictText(c));
+    const before = editingId ? shifts.find(x => x.id === editingId) : null;
+    putShift(s);
+    toast(editingId ? 'Änderung gespeichert' : `${s.type} am ${dayLabel(s.date)} gespeichert`,
+          () => before ? putShift(before) : removeShift(s.id));
+  }
+  const d = new Date(s.date + 'T12:00');
+  cur = new Date(d.getFullYear(), d.getMonth(), 1);   // zum Monat des Eintrags springen
+  selected = s.date;
+  resetForm(); render();
+});
+$('cancel').addEventListener('click', () => { resetForm(); showError(''); });
+
+// Tag im Kalender antippen: auswählen, Formular auf diesen Tag setzen
+$('cal').addEventListener('click', e => {
+  const b = e.target.closest('[data-day]'); if (!b) return;
+  selected = b.dataset.day;
+  resetForm(); showError(''); render();
+  $('daycard').scrollIntoView({behavior:'smooth', block:'nearest'});
+});
+
+/* ---------- Doppeleinträge verhindern ---------- */
+// Zeitraum eines Eintrags in Millisekunden. Urlaub/Krank belegen den ganzen Tag.
+function span(s){
+  const [y,mo,d] = s.date.split('-').map(Number);
+  if (TYPES[typeOf(s)].kind === 'absence') return [new Date(y,mo-1,d).getTime(), new Date(y,mo-1,d+1).getTime()];
+  const [h1,m1] = s.start.split(':').map(Number), [h2,m2] = s.end.split(':').map(Number);
+  const a = new Date(y,mo-1,d,h1,m1), b = new Date(y,mo-1,d,h2,m2);
+  if (b <= a) b.setDate(b.getDate()+1);
+  return [a.getTime(), b.getTime()];
+}
+// Sucht einen Eintrag, der mit dem neuen kollidiert:
+//  - Urlaub/Krank: am selben Tag darf sonst nichts stehen
+//  - Dienste: die Zeiten dürfen sich nicht überschneiden
+function findConflict(n, ignoreId, pool = shifts){
+  const nAbs = TYPES[typeOf(n)].kind === 'absence', [a,b] = span(n);
+  return pool.find(x => {
+    if (x.id === ignoreId || x.id === n.id) return false;
+    if (nAbs || TYPES[typeOf(x)].kind === 'absence') return x.date === n.date;
+    const [c,d] = span(x);
+    return c < b && a < d;
+  });
+}
+const dayLabel = k => { const d = new Date(k + 'T12:00'); return d.toLocaleDateString('de-DE', {weekday:'short', day:'2-digit', month:'2-digit'}); };
+function conflictText(c){
+  const t = typeOf(c), times = TYPES[t].kind === 'absence' ? '' : ` (${c.start}–${c.end})`;
+  return `Geht nicht: Am ${dayLabel(c.date)} ist schon „${t}“${times} eingetragen. Bitte den bestehenden Eintrag zuerst ändern oder löschen.`;
+}
+function showError(t){ $('err').textContent = t; $('err').hidden = !t; }
+
+/* ---------- Sicherung: Export und Import ---------- */
+const inClaude = !!window.claude?.use;              // im Claude-Fenster sind Datei-Downloads gesperrt
+$('bk-file').hidden = inClaude;
+const backupJSON = () => JSON.stringify({app:'dienstzeiten', version:1, exported:new Date().toISOString(), settings, shifts});
+
+function renderBackupInfo(){
+  let last = null;
+  try { last = localStorage.getItem(LS + '-backup'); } catch(e) {}
+  $('bk-info').textContent = `${shifts.length} ${shifts.length === 1 ? 'Eintrag' : 'Einträge'} gespeichert. `
+    + (last ? `Letzte Sicherung: ${dayLabel(last)}.` : 'Noch keine Sicherung gemacht.') + ' Am besten einmal im Monat sichern.';
+}
+function markBackup(){
+  try { localStorage.setItem(LS + '-backup', key(new Date())); } catch(e) {}
+  renderBackupInfo();
+}
+
+// Als Datei: auf dem Handy über „Teilen“ (z. B. in Dateien oder per Mail), sonst als Download
+$('bk-file').addEventListener('click', async () => {
+  const name = `dienstzeiten-sicherung-${key(new Date())}.json`;
+  const file = new File([backupJSON()], name, {type:'application/json'});
+  try {
+    if (navigator.canShare && navigator.canShare({files:[file]})){
+      await navigator.share({files:[file], title:'Dienstzeiten-Sicherung'});
+      markBackup(); toast('Sicherung gespeichert'); return;
+    }
+  } catch(e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  markBackup(); toast('Sicherung gespeichert');
+});
+
+// Als Text: in die Zwischenablage, z. B. um ihn in eine Notiz oder Mail einzufügen
+$('bk-copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(backupJSON());
+    markBackup(); toast('Sicherung kopiert – z. B. in eine Notiz einfügen');
+  } catch(e) {
+    $('bk-text').value = backupJSON(); $('bk-text').select();
+    toast('Automatisch kopieren ging nicht – der Text steht unten, bitte selbst kopieren');
+  }
+});
+
+// Einspielen: nur gültige Einträge, keine doppelten oder überschneidenden
+function importBackup(text){
+  let data;
+  try { data = JSON.parse(text); } catch(e) { data = null; }
+  if (!data || !Array.isArray(data.shifts)) return toast('Das ist keine gültige Sicherung.');
+  const isTime = t => /^\d\d:\d\d$/.test(t);
+  const add = []; let skipped = 0;
+  for (const x of data.shifts){
+    if (!x || typeof x.id !== 'string' || typeof x.type !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(x.date)) { skipped++; continue; }
+    const n = {id:x.id.slice(0, 40), date:x.date, type:x.type.slice(0, 40), start:String(x.start || ''), end:String(x.end || ''),
+               pause:Number(x.pause) || 0, note:String(x.note || '').slice(0, 120)};
+    if (x.variant) n.variant = Math.min(3, Math.max(1, Number(x.variant) || 1));
+    const abs = TYPES[typeOf(n)].kind === 'absence';
+    if ((!abs && !(isTime(n.start) && isTime(n.end))) || shifts.some(y => y.id === n.id) || findConflict(n, null, shifts.concat(add))) { skipped++; continue; }
+    add.push(n);
+  }
+  if (data.settings && typeof data.settings === 'object'){
+    const o = data.settings, num = v => typeof v === 'number' && isFinite(v);
+    const clean = {};
+    ['weekly','vacation','nfrom','nto','ver'].forEach(k => { if (num(o[k])) clean[k] = o[k]; });
+    ['dayStart','monStart','monEnd','otherEnd'].forEach(k => { if (isTime(o[k])) clean[k] = o[k]; });
+    settings = {...settings, ...migrate(clean)};
+    putSettings();
+  }
+  if (add.length) putMany(add); else render();
+  $('bk-text').value = ''; $('bk-in').value = '';
+  toast(`${add.length} ${add.length === 1 ? 'Eintrag' : 'Einträge'} eingespielt` + (skipped ? `, ${skipped} übersprungen` : ''),
+        add.length ? () => add.forEach(n => removeShift(n.id)) : null);
+}
+$('bk-in').addEventListener('change', async () => {
+  const f = $('bk-in').files[0]; if (!f) return;
+  importBackup(await f.text());
+});
+$('bk-paste').addEventListener('click', () => { if ($('bk-text').value.trim()) importBackup($('bk-text').value); });
+
+/* ---------- Hinweis-Leiste mit „Rückgängig“ ---------- */
+let undoFn = null, toastTimer;
+function toast(text, undo){
+  undoFn = undo || null;
+  $('toast-text').textContent = text;
+  $('toast-btn').hidden = !undo;
+  $('toast').hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 6000);
+}
+
+/* ---------- Reiter wechseln ---------- */
+const PAGES = ['uebersicht', 'kalender', 'einstellungen'];
+function go(p, keepHash){
+  if (p === 'eintragen' || p === 'eintraege') p = 'kalender';   // alte Links
+  if (!PAGES.includes(p)) p = 'uebersicht';
+  document.body.dataset.page = p;
+  document.querySelectorAll('[data-go]').forEach(b => b.dataset.go === p ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  if (!keepHash && location.hash !== '#' + p) history.replaceState(null, '', '#' + p);
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
+addEventListener('hashchange', () => go(location.hash.slice(1), true));
+
+// Klicks in der Tagesliste: Ändern oder Löschen
+$('daylist').addEventListener('click', e => {
+  const ed = e.target.dataset.edit, del = e.target.dataset.del;
+  if (ed){
+    const s = shifts.find(x => x.id === ed); if (!s) return;
+    editingId = s.id;
+    $('f-date').value = s.date; typeSel.value = typeOf(s); $('f-var').value = s.variant || 1; applyPreset();
+    if (s.start) { $('f-start').value = s.start; $('f-end').value = s.end; $('f-pause').value = s.pause; } $('f-note').value = s.note || '';
+    $('form-title').textContent = 'Eintrag ändern';
+    $('save').textContent = 'Änderung speichern';
+    $('cancel').hidden = false;
+    updatePreview(); showError('');
+    $('form-title').scrollIntoView({behavior:'smooth', block:'start'});
+  }
+  if (del){
+    const old = shifts.find(x => x.id === del);
+    removeShift(del);
+    toast('Eintrag gelöscht', () => putShift(old));
+  }
+});
+$('toast-btn').addEventListener('click', () => {
+  if (undoFn) undoFn();
+  undoFn = null; $('toast').hidden = true;
+});
+
+// Monat wechseln
+$('prev').addEventListener('click', () => { cur = new Date(cur.getFullYear(), cur.getMonth()-1, 1); render(); });
+$('next').addEventListener('click', () => { cur = new Date(cur.getFullYear(), cur.getMonth()+1, 1); render(); });
+$('prev2').addEventListener('click', () => $('prev').click());
+$('next2').addEventListener('click', () => $('next').click());
+
+// Einstellungen
+$('settings').addEventListener('change', () => {
+  const w = parseFloat($('set-weekly').value), f = parseInt($('set-nfrom').value), t = parseInt($('set-nto').value);
+  if (w > 0) settings.weekly = w;
+  const vacIn = parseFloat($('set-vac').value);
+  if (vacIn >= 0) settings.vacation = vacIn;
+  if ($('set-start').value) settings.dayStart = $('set-start').value;
+  if ($('set-monstart').value) settings.monStart = $('set-monstart').value;
+  if ($('set-monend').value) settings.monEnd = $('set-monend').value;
+  if ($('set-otherend').value) settings.otherEnd = $('set-otherend').value;
+  if (f >= 0 && f < 24) settings.nfrom = f;
+  if (t >= 0 && t < 24) settings.nto = t;
+  putSettings();
+  if (!editingId) applyPreset();
+});
+
+/* ---------- Start ---------- */
+go(location.hash.slice(1), true);
+selected = key(new Date());
+loadLocal();
+resetForm();
+render();
+
+// Versuchen, im Claude-Konto zu speichern (dann auf allen Geräten verfügbar).
+// Klappt das nicht, bleibt alles im Browser dieses Geräts.
+(async () => {
+  const goLocal = () => { if (!cloud) setStatus('Gespeichert nur in diesem Browser auf diesem Gerät'); };
+  if (!window.claude?.use) return goLocal();
+  const timer = setTimeout(goLocal, 10000);
+  try {
+    const [d, u] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+    if (!d || !u) { clearTimeout(timer); return goLocal(); }
+    db = d; base = 'data/users/' + await u.id();
+    db.collection(base + '/lists/shifts').onSnapshot(snap => {
+      clearTimeout(timer);
+      cloud = true;
+      shifts = snap.docs.map(x => ({...x.data()}));
+      setStatus('Gespeichert im Konto – privat und auf allen Geräten verfügbar');
+      render();
+    }, () => { clearTimeout(timer); goLocal(); });
+    db.doc(base + '/lists/settings/main').onSnapshot(snap => {
+      if (snap.exists) { settings = {...settings, ...migrate(snap.data())}; resetForm(); render(); }
+    }, () => {});
+  } catch(e) { clearTimeout(timer); goLocal(); }
+})();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('#form input,#form select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
