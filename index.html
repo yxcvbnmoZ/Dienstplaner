@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Dienstzeiten-Tracker</title>
 <meta name="claude:search" content="Ein Arbeitszeit- und Schicht-Tracker für Klinikdienste. Man trägt Regel- und Bereitschaftsdienste, Urlaub und Krankheit in einen Monatskalender ein und sieht pro Monat Ist- und Sollstunden, Überstunden, Nachtstunden sowie Wochenend- und Feiertagsstunden. Klares Klinik-Blau mit Korallen-Akzent, fürs Handy gemacht. Ähnlich einer Stempeluhr oder einem Dienstplan-Rechner.">
+<meta name="app-version" content="2026-12-19.3">  <!-- bei jeder Änderung hochzählen, auch unten bei APP_VERSION -->
 <meta name="theme-color" content="#0b5c7a">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -36,6 +37,8 @@ h2{font-size:22px;margin:0 0 12px;line-height:1.15}
 .tabs .wrap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding-block:8px}
 .tabs button{background:transparent;color:#fff;opacity:.75;font-size:14px;padding:0 4px}
 .tabs button[aria-current=page]{background:#fff;color:#0b2530;opacity:1}
+#upd{display:block;width:100%;min-height:44px;border-radius:0;background:var(--acc);color:#fff;font-size:15px}
+#upd[hidden]{display:none}
 [data-v]{display:none}
 body[data-page=uebersicht] [data-v=uebersicht],body[data-page=kalender] [data-v=kalender],body[data-page=jahr] [data-v=jahr],body[data-page=einstellungen] [data-v=einstellungen]{display:block}
 </style>
@@ -46,6 +49,7 @@ body[data-page=uebersicht] [data-v=uebersicht],body[data-page=kalender] [data-v=
     <button data-go="jahr">Abgleich</button>
     <button data-go="einstellungen">Optionen</button>
   </div>
+  <button id="upd" hidden>Neue Version verfügbar – tippen zum Aktualisieren</button>
 </nav>
 
 <!-- ===== Kopfbereich: Monat + Kennzahlen ===== -->
@@ -244,6 +248,7 @@ li:first-child{border-top:0}
 textarea{width:100%;min-height:80px;margin:10px 0;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);font:14px/1.4 ui-monospace,monospace;color:inherit}
 </style>
 <section class="card" data-v="einstellungen">
+  <p class="meta" id="ver"></p>
   <h2>Sicherung</h2>
   <p class="meta" id="bk-info"></p>
   <div class="row">
@@ -738,6 +743,30 @@ function showError(t){ $('err').textContent = t; $('err').hidden = !t; }
 
 /* ---------- Sicherung: Export und Import ---------- */
 const inClaude = !!window.claude?.use;              // im Claude-Fenster sind Datei-Downloads gesperrt
+
+/* ---------- Update-Prüfung ---------- */
+// Das iPhone hält die Seite eine Weile im Zwischenspeicher. Beim Öffnen fragt die App deshalb
+// selbst bei GitHub nach, ob es eine neuere Version gibt, und bietet das Aktualisieren an.
+const APP_VERSION = '2026-12-19.3';
+$('ver').textContent = 'App-Version ' + APP_VERSION;
+let lastCheck = 0;
+async function checkUpdate(){
+  if (inClaude || location.protocol !== 'https:' || Date.now() - lastCheck < 60000) return;
+  lastCheck = Date.now();
+  try {
+    const res = await fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'});
+    const m = (await res.text()).match(/name="app-version" content="([^"]+)"/);
+    if (m && m[1] !== APP_VERSION) $('upd').hidden = false;
+  } catch(e) {}                                        // offline: einfach nichts tun
+}
+$('upd').addEventListener('click', async () => {
+  $('upd').textContent = 'Wird aktualisiert …';
+  // frische Version in den Zwischenspeicher holen, dann neu laden
+  try { await fetch(location.pathname, {cache:'reload'}); } catch(e) {}
+  location.reload();
+});
+checkUpdate();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 $('bk-file').hidden = inClaude;
 const backupJSON = () => JSON.stringify({app:'dienstzeiten', version:1, exported:new Date().toISOString(), settings, shifts});
 
